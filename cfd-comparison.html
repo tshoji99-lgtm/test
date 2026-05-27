@@ -1,0 +1,561 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>CFD 比較ツール</title>
+  <style>
+    :root {
+      --bg:        #131722;
+      --surface:   #1e222d;
+      --surface2:  #2a2e39;
+      --accent:    #2962ff;
+      --accent-h:  #1e53e5;
+      --text:      #d1d4dc;
+      --muted:     #787b86;
+      --border:    #363a45;
+      --danger:    #f23645;
+      --toolbar-h: 52px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      height: 100vh;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── ツールバー ── */
+    #toolbar {
+      flex: 0 0 var(--toolbar-h);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      scrollbar-width: none;
+    }
+    #toolbar::-webkit-scrollbar { display: none; }
+
+    #toolbar h1 {
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      letter-spacing: .3px;
+    }
+    .sep {
+      width: 1px; height: 22px;
+      background: var(--border);
+      flex-shrink: 0;
+    }
+    .lbl {
+      font-size: 11px;
+      color: var(--muted);
+      white-space: nowrap;
+    }
+    .ctrl {
+      padding: 5px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      outline: none;
+      appearance: none;
+    }
+    .ctrl:hover, .ctrl:focus { border-color: var(--accent); }
+    .ctrl.primary {
+      background: var(--accent);
+      border-color: var(--accent);
+      color: #fff;
+    }
+    .ctrl.primary:hover { background: var(--accent-h); border-color: var(--accent-h); }
+    .spacer { flex: 1 1 auto; min-width: 8px; }
+
+    /* ── グリッド ── */
+    #grid-wrap {
+      flex: 1;
+      overflow-y: auto;
+      padding: 6px;
+    }
+    #chart-grid {
+      display: grid;
+      gap: 6px;
+      grid-template-columns: repeat(2, 1fr);
+    }
+
+    .chart-card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+      transition: border-color .15s;
+    }
+    .chart-card:hover { border-color: var(--accent); }
+
+    .chart-head {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      padding: 5px 8px;
+      background: var(--surface2);
+      flex-shrink: 0;
+    }
+    .chart-lbl  { font-size: 12px; font-weight: 600; }
+    .chart-sym  { font-size: 10px; color: var(--muted); flex: 1; }
+    .chart-del  {
+      background: none;
+      border: none;
+      color: var(--muted);
+      cursor: pointer;
+      font-size: 13px;
+      line-height: 1;
+      padding: 2px 4px;
+      border-radius: 3px;
+    }
+    .chart-del:hover { color: var(--danger); background: rgba(242,54,69,.12); }
+
+    .chart-body { height: 400px; }
+
+    /* ── 空状態 ── */
+    #empty {
+      display: none;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      height: calc(100vh - var(--toolbar-h) - 12px);
+      gap: 12px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+    #empty.show { display: flex; }
+
+    /* ── モーダル ── */
+    #overlay {
+      display: none;
+      position: fixed;
+      inset: 0;
+      background: rgba(0,0,0,.65);
+      z-index: 999;
+      align-items: center;
+      justify-content: center;
+    }
+    #overlay.open { display: flex; }
+
+    #modal {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 22px;
+      width: 460px;
+      max-width: 94vw;
+      max-height: 90vh;
+      overflow-y: auto;
+    }
+    #modal h2 { font-size: 15px; margin-bottom: 14px; }
+
+    #sym-input {
+      width: 100%;
+      padding: 8px 11px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 13px;
+      outline: none;
+      margin-bottom: 16px;
+    }
+    #sym-input:focus { border-color: var(--accent); }
+    #sym-input::placeholder { color: var(--muted); font-size: 12px; }
+
+    .psec { margin-bottom: 14px; }
+    .psec h3 {
+      font-size: 10px;
+      color: var(--muted);
+      text-transform: uppercase;
+      letter-spacing: .6px;
+      margin-bottom: 7px;
+    }
+    .prow { display: flex; flex-wrap: wrap; gap: 5px; }
+    .pbtn {
+      padding: 4px 9px;
+      font-size: 11px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 4px;
+      cursor: pointer;
+      color: var(--text);
+      white-space: nowrap;
+    }
+    .pbtn:hover { border-color: var(--accent); color: var(--accent); }
+
+    .modal-foot {
+      display: flex;
+      gap: 8px;
+      justify-content: flex-end;
+      padding-top: 12px;
+      border-top: 1px solid var(--border);
+      margin-top: 4px;
+    }
+
+    /* スクロールバー */
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<!-- ── ツールバー ── -->
+<div id="toolbar">
+  <h1>📊 CFD 比較</h1>
+  <div class="sep"></div>
+
+  <span class="lbl">時間軸</span>
+  <select class="ctrl" id="sel-interval">
+    <option value="1">1分</option>
+    <option value="5">5分</option>
+    <option value="15">15分</option>
+    <option value="30">30分</option>
+    <option value="60">1時間</option>
+    <option value="240">4時間</option>
+    <option value="D" selected>日足</option>
+    <option value="W">週足</option>
+    <option value="M">月足</option>
+  </select>
+
+  <div class="sep"></div>
+  <span class="lbl">列数</span>
+  <select class="ctrl" id="sel-cols">
+    <option value="1">1列</option>
+    <option value="2" selected>2列</option>
+    <option value="3">3列</option>
+    <option value="4">4列</option>
+  </select>
+
+  <div class="sep"></div>
+  <span class="lbl">高さ</span>
+  <select class="ctrl" id="sel-height">
+    <option value="280">小</option>
+    <option value="400" selected>中</option>
+    <option value="560">大</option>
+    <option value="720">特大</option>
+  </select>
+
+  <div class="spacer"></div>
+  <button class="ctrl primary" id="btn-add">＋ 銘柄追加</button>
+</div>
+
+<!-- ── メインエリア ── -->
+<div id="grid-wrap">
+  <div id="chart-grid"></div>
+  <div id="empty">
+    <p>銘柄が追加されていません</p>
+    <button class="ctrl primary" onclick="openModal()">＋ 銘柄を追加する</button>
+  </div>
+</div>
+
+<!-- ── 銘柄追加モーダル ── -->
+<div id="overlay">
+  <div id="modal">
+    <h2>銘柄を追加</h2>
+    <input id="sym-input" type="text"
+      placeholder="例: TVC:GOLD  または  FX:USDJPY（カンマ区切りで複数可）" />
+
+    <div class="psec">
+      <h3>株価指数</h3>
+      <div class="prow" id="p-indices"></div>
+    </div>
+    <div class="psec">
+      <h3>コモディティ</h3>
+      <div class="prow" id="p-commodities"></div>
+    </div>
+    <div class="psec">
+      <h3>為替 / FX</h3>
+      <div class="prow" id="p-fx"></div>
+    </div>
+    <div class="psec">
+      <h3>暗号資産</h3>
+      <div class="prow" id="p-crypto"></div>
+    </div>
+
+    <div class="modal-foot">
+      <button class="ctrl" id="btn-cancel">キャンセル</button>
+      <button class="ctrl primary" id="btn-ok">追加</button>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ─── プリセット一覧 ─── */
+const PRESETS = {
+  indices: [
+    { s: 'TVC:NI225',       l: '日経 225'    },
+    { s: 'FOREXCOM:SPXUSD', l: 'S&P 500'     },
+    { s: 'FOREXCOM:NSXUSD', l: 'NASDAQ 100'  },
+    { s: 'TVC:DJI',         l: 'ダウ 30'     },
+    { s: 'TVC:DEU40',       l: 'DAX 40'      },
+    { s: 'TVC:UK100',       l: 'FTSE 100'    },
+    { s: 'TVC:HSI',         l: '香港 HSI'    },
+    { s: 'TVC:HSCEI',       l: 'H 株指数'    },
+    { s: 'TVC:CSI300',      l: '中国 CSI300' },
+    { s: 'TVC:ASX200',      l: 'ASX 200'     },
+    { s: 'TVC:SENSEX',      l: 'BSE SENSEX'  },
+  ],
+  commodities: [
+    { s: 'TVC:GOLD',   l: '金 (XAU)'    },
+    { s: 'TVC:SILVER', l: '銀 (XAG)'    },
+    { s: 'TVC:PLATINUM', l: 'プラチナ'  },
+    { s: 'TVC:USOIL',  l: 'WTI 原油'   },
+    { s: 'TVC:UKOIL',  l: 'ブレント原油' },
+    { s: 'TVC:NATGAS', l: '天然ガス'    },
+    { s: 'TVC:COPPER', l: '銅'          },
+    { s: 'TVC:CORN',   l: 'コーン'      },
+    { s: 'TVC:WHEAT',  l: '小麦'        },
+    { s: 'TVC:SOYBEAN', l: '大豆'       },
+  ],
+  fx: [
+    { s: 'FX:USDJPY', l: 'USD/JPY' },
+    { s: 'FX:EURUSD', l: 'EUR/USD' },
+    { s: 'FX:GBPUSD', l: 'GBP/USD' },
+    { s: 'FX:AUDUSD', l: 'AUD/USD' },
+    { s: 'FX:USDCNH', l: 'USD/CNH' },
+    { s: 'FX:EURJPY', l: 'EUR/JPY' },
+    { s: 'FX:GBPJPY', l: 'GBP/JPY' },
+    { s: 'FX:XAUUSD', l: 'XAU/USD' },
+  ],
+  crypto: [
+    { s: 'BINANCE:BTCUSDT', l: 'Bitcoin'   },
+    { s: 'BINANCE:ETHUSDT', l: 'Ethereum'  },
+    { s: 'BINANCE:SOLUSDT', l: 'Solana'    },
+    { s: 'BINANCE:XRPUSDT', l: 'XRP'       },
+    { s: 'BINANCE:BNBUSDT', l: 'BNB'       },
+    { s: 'BINANCE:DOGEUSDT',l: 'Dogecoin'  },
+  ],
+};
+
+const DEFAULT_SYMS = ['TVC:NI225', 'FOREXCOM:SPXUSD', 'TVC:GOLD', 'FX:USDJPY'];
+const LS_KEY = 'cfd-tool-v1';
+
+/* ─── 状態 ─── */
+let idSeq = 0;
+let tvLoaded = false;
+const queue = [];
+const cards = new Map(); // cardId → symbol
+
+/* ─── TradingView スクリプト非同期ロード ─── */
+(function () {
+  const s = document.createElement('script');
+  s.src = 'https://s3.tradingview.com/tv.js';
+  s.onload = () => { tvLoaded = true; queue.splice(0).forEach(f => f()); };
+  document.head.appendChild(s);
+})();
+
+function whenTV(fn) {
+  tvLoaded ? fn() : queue.push(fn);
+}
+
+/* ─── ユーティリティ ─── */
+function symLabel(sym) {
+  for (const arr of Object.values(PRESETS)) {
+    const p = arr.find(x => x.s === sym);
+    if (p) return p.l;
+  }
+  return sym.includes(':') ? sym.split(':')[1] : sym;
+}
+
+function getInterval() { return document.getElementById('sel-interval').value; }
+function getHeight()   { return parseInt(document.getElementById('sel-height').value); }
+function getCols()     { return document.getElementById('sel-cols').value; }
+
+/* ─── チャート追加 ─── */
+function addChart(rawSym) {
+  const sym = rawSym.trim().toUpperCase();
+  if (!sym) return;
+
+  const cardId = `card${++idSeq}`;
+  const bodyId = `body${idSeq}`;
+  const h = getHeight();
+
+  const card = document.createElement('div');
+  card.className = 'chart-card';
+  card.id = cardId;
+  card.innerHTML = `
+    <div class="chart-head">
+      <span class="chart-lbl">${symLabel(sym)}</span>
+      <span class="chart-sym">${sym}</span>
+      <button class="chart-del" data-id="${cardId}" title="削除">✕</button>
+    </div>
+    <div class="chart-body" id="${bodyId}" style="height:${h}px"></div>
+  `;
+  document.getElementById('chart-grid').appendChild(card);
+  cards.set(cardId, sym);
+  syncEmpty();
+  saveState();
+
+  whenTV(() => {
+    new TradingView.widget({
+      container_id: bodyId,
+      autosize:     true,
+      symbol:       sym,
+      interval:     getInterval(),
+      timezone:     'Asia/Tokyo',
+      theme:        'dark',
+      style:        '1',     // ローソク足
+      locale:       'ja',
+      toolbar_bg:   '#1e222d',
+      enable_publishing:  false,
+      allow_symbol_change: true,
+      save_image:   true,
+      withdateranges: true,
+    });
+  });
+}
+
+/* ─── チャート削除 ─── */
+function removeChart(cardId) {
+  document.getElementById(cardId)?.remove();
+  cards.delete(cardId);
+  syncEmpty();
+  saveState();
+}
+
+/* ─── 全チャート再描画（時間軸変更時） ─── */
+function rebuildAll() {
+  const syms = [...cards.values()];
+  document.getElementById('chart-grid').innerHTML = '';
+  cards.clear();
+  idSeq = 0;
+  syms.forEach(addChart);
+}
+
+/* ─── 空状態の制御 ─── */
+function syncEmpty() {
+  document.getElementById('empty').classList.toggle('show', cards.size === 0);
+}
+
+/* ─── localStorage 保存・復元 ─── */
+function saveState() {
+  try {
+    localStorage.setItem(LS_KEY, JSON.stringify({
+      syms:     [...cards.values()],
+      interval: getInterval(),
+      cols:     getCols(),
+      height:   getHeight(),
+    }));
+  } catch (_) {}
+}
+
+function loadState() {
+  try {
+    const raw = localStorage.getItem(LS_KEY);
+    if (!raw) return null;
+    return JSON.parse(raw);
+  } catch (_) { return null; }
+}
+
+/* ─── モーダル ─── */
+function openModal() {
+  document.getElementById('sym-input').value = '';
+  document.getElementById('overlay').classList.add('open');
+  setTimeout(() => document.getElementById('sym-input').focus(), 60);
+}
+
+function closeModal() {
+  document.getElementById('overlay').classList.remove('open');
+}
+
+document.getElementById('btn-add').addEventListener('click', openModal);
+document.getElementById('btn-cancel').addEventListener('click', closeModal);
+
+document.getElementById('overlay').addEventListener('click', e => {
+  if (e.target === document.getElementById('overlay')) closeModal();
+});
+
+document.getElementById('btn-ok').addEventListener('click', () => {
+  document.getElementById('sym-input').value
+    .split(',')
+    .map(s => s.trim())
+    .filter(Boolean)
+    .forEach(addChart);
+  closeModal();
+});
+
+document.getElementById('sym-input').addEventListener('keydown', e => {
+  if (e.key === 'Enter')  document.getElementById('btn-ok').click();
+  if (e.key === 'Escape') closeModal();
+});
+
+/* ─── プリセットボタン生成 ─── */
+const PRESET_MAP = {
+  indices:     'p-indices',
+  commodities: 'p-commodities',
+  fx:          'p-fx',
+  crypto:      'p-crypto',
+};
+for (const [key, elId] of Object.entries(PRESET_MAP)) {
+  const wrap = document.getElementById(elId);
+  PRESETS[key].forEach(p => {
+    const btn = document.createElement('button');
+    btn.className = 'pbtn';
+    btn.textContent = p.l;
+    btn.addEventListener('click', () => {
+      const inp = document.getElementById('sym-input');
+      inp.value = inp.value.trim()
+        ? inp.value.trimEnd().replace(/,\s*$/, '') + ', ' + p.s
+        : p.s;
+    });
+    wrap.appendChild(btn);
+  });
+}
+
+/* ─── 削除ボタン（イベント委譲） ─── */
+document.getElementById('chart-grid').addEventListener('click', e => {
+  const btn = e.target.closest('.chart-del');
+  if (btn) removeChart(btn.dataset.id);
+});
+
+/* ─── コントロール変更 ─── */
+document.getElementById('sel-interval').addEventListener('change', () => {
+  saveState();
+  rebuildAll();
+});
+
+document.getElementById('sel-cols').addEventListener('change', function () {
+  document.getElementById('chart-grid').style.gridTemplateColumns = `repeat(${this.value}, 1fr)`;
+  saveState();
+});
+
+document.getElementById('sel-height').addEventListener('change', function () {
+  const h = this.value;
+  document.querySelectorAll('.chart-body').forEach(el => el.style.height = h + 'px');
+  saveState();
+});
+
+/* ─── 初期化 ─── */
+(function init() {
+  const saved = loadState();
+  const syms  = saved?.syms?.length ? saved.syms : DEFAULT_SYMS;
+
+  if (saved?.interval) document.getElementById('sel-interval').value = saved.interval;
+  if (saved?.height)   document.getElementById('sel-height').value   = saved.height;
+  if (saved?.cols) {
+    document.getElementById('sel-cols').value = saved.cols;
+    document.getElementById('chart-grid').style.gridTemplateColumns = `repeat(${saved.cols}, 1fr)`;
+  }
+
+  syms.forEach(addChart);
+})();
+</script>
+</body>
+</html>
