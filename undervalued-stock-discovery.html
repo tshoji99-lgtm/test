@@ -1,0 +1,526 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>割安放置株ディスカバリー</title>
+  <style>
+    :root {
+      --bg:        #131722;
+      --surface:   #1e222d;
+      --surface2:  #2a2e39;
+      --accent:    #2962ff;
+      --accent-h:  #1e53e5;
+      --text:      #d1d4dc;
+      --muted:     #787b86;
+      --border:    #363a45;
+      --good:      #26a69a;
+      --warn:      #f2a900;
+      --danger:    #f23645;
+      --toolbar-h: 52px;
+    }
+    *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Hiragino Sans', sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      min-height: 100vh;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ── ツールバー ── */
+    #toolbar {
+      flex: 0 0 var(--toolbar-h);
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      padding: 0 14px;
+      background: var(--surface);
+      border-bottom: 1px solid var(--border);
+      overflow-x: auto;
+      scrollbar-width: none;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    #toolbar::-webkit-scrollbar { display: none; }
+    #toolbar h1 {
+      font-size: 14px;
+      font-weight: 700;
+      white-space: nowrap;
+      letter-spacing: .3px;
+    }
+    .sep { width: 1px; height: 22px; background: var(--border); flex-shrink: 0; }
+    .lbl { font-size: 11px; color: var(--muted); white-space: nowrap; }
+    .ctrl {
+      padding: 5px 10px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 12px;
+      cursor: pointer;
+      white-space: nowrap;
+      outline: none;
+      appearance: none;
+    }
+    .ctrl:hover, .ctrl:focus { border-color: var(--accent); }
+    .ctrl.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+    .ctrl.primary:hover { background: var(--accent-h); border-color: var(--accent-h); }
+    .spacer { flex: 1 1 auto; min-width: 8px; }
+
+    /* ── レイアウト ── */
+    #layout {
+      flex: 1;
+      display: flex;
+      gap: 12px;
+      padding: 12px;
+      max-width: 1400px;
+      width: 100%;
+      margin: 0 auto;
+      align-items: flex-start;
+    }
+    #main-col { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 12px; }
+    #side-col { flex: 0 0 340px; display: flex; flex-direction: column; gap: 12px; }
+    @media (max-width: 980px) {
+      #layout { flex-direction: column; }
+      #side-col { flex: 1 1 auto; width: 100%; }
+    }
+
+    .card {
+      background: var(--surface);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      overflow: hidden;
+    }
+    .card-head {
+      padding: 10px 14px;
+      background: var(--surface2);
+      font-size: 13px;
+      font-weight: 700;
+      display: flex;
+      align-items: center;
+      gap: 8px;
+    }
+    .card-head .tag {
+      font-size: 10px;
+      font-weight: 600;
+      color: var(--good);
+      background: rgba(38,166,154,.15);
+      border: 1px solid rgba(38,166,154,.35);
+      border-radius: 999px;
+      padding: 2px 8px;
+    }
+    .card-body { padding: 14px; }
+
+    #screener-widget { height: 700px; }
+
+    p, li { font-size: 12.5px; line-height: 1.7; color: var(--text); }
+    p + p, ul + p, p + ul { margin-top: 8px; }
+    ul { padding-left: 18px; margin: 4px 0; }
+    li { margin-bottom: 4px; }
+    h3 {
+      font-size: 12px;
+      color: var(--accent);
+      margin: 14px 0 6px;
+      letter-spacing: .2px;
+    }
+    h3:first-child { margin-top: 0; }
+    .muted { color: var(--muted); font-size: 11.5px; }
+    code {
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      padding: 1px 5px;
+      border-radius: 4px;
+      font-size: 11.5px;
+    }
+
+    .trap {
+      border-left: 3px solid var(--danger);
+      background: rgba(242,54,69,.08);
+      padding: 8px 10px;
+      border-radius: 0 6px 6px 0;
+      margin-top: 8px;
+    }
+    .trap b { color: var(--danger); }
+
+    .presets { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+    .preset-btn {
+      padding: 5px 10px;
+      font-size: 11px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+      border-radius: 5px;
+      cursor: pointer;
+      color: var(--text);
+    }
+    .preset-btn:hover { border-color: var(--accent); color: var(--accent); }
+    .preset-btn.active { background: var(--accent); border-color: var(--accent); color: #fff; }
+
+    /* ── スコアチェッカー ── */
+    .field { margin-bottom: 10px; }
+    .field label {
+      display: block;
+      font-size: 11px;
+      color: var(--muted);
+      margin-bottom: 4px;
+    }
+    .field input, .field select {
+      width: 100%;
+      padding: 7px 9px;
+      border-radius: 5px;
+      border: 1px solid var(--border);
+      background: var(--surface2);
+      color: var(--text);
+      font-size: 12.5px;
+      outline: none;
+    }
+    .field input:focus, .field select:focus { border-color: var(--accent); }
+    .grid2 { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+
+    #score-result {
+      margin-top: 12px;
+      padding: 12px;
+      border-radius: 6px;
+      background: var(--surface2);
+      border: 1px solid var(--border);
+    }
+    #score-bar-track {
+      height: 8px;
+      background: var(--bg);
+      border-radius: 4px;
+      overflow: hidden;
+      margin: 8px 0;
+    }
+    #score-bar-fill {
+      height: 100%;
+      width: 0%;
+      background: var(--danger);
+      transition: width .3s, background .3s;
+    }
+    #score-label { font-size: 13px; font-weight: 700; }
+    #score-notes { list-style: none; padding: 0; margin-top: 8px; }
+    #score-notes li {
+      font-size: 11.5px;
+      padding: 3px 0 3px 20px;
+      position: relative;
+    }
+    #score-notes li::before {
+      position: absolute; left: 0; top: 3px; font-size: 12px;
+    }
+    #score-notes li.ok::before   { content: "✓"; color: var(--good); }
+    #score-notes li.warn::before { content: "!"; color: var(--warn); }
+    #score-notes li.bad::before  { content: "✕"; color: var(--danger); }
+
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  </style>
+</head>
+<body>
+
+<div id="toolbar">
+  <h1>🔍 割安放置株ディスカバリー</h1>
+  <div class="sep"></div>
+
+  <span class="lbl">市場</span>
+  <select class="ctrl" id="sel-market">
+    <option value="japan" selected>日本</option>
+    <option value="america">米国</option>
+    <option value="hongkong">香港</option>
+    <option value="korea">韓国</option>
+    <option value="uk">英国</option>
+    <option value="germany">ドイツ</option>
+    <option value="india">インド</option>
+  </select>
+
+  <div class="sep"></div>
+  <span class="lbl">表示列</span>
+  <select class="ctrl" id="sel-column">
+    <option value="overview">概要</option>
+    <option value="valuation" selected>バリュエーション</option>
+    <option value="performance">パフォーマンス</option>
+    <option value="dividends">配当</option>
+    <option value="margins">収益性</option>
+    <option value="oscillators">オシレーター</option>
+  </select>
+
+  <div class="spacer"></div>
+  <span class="muted">PER・PBR・配当利回りで絞り込み → 個別に業績とカタリストを確認</span>
+</div>
+
+<div id="layout">
+  <div id="main-col">
+    <div class="card">
+      <div class="card-head">
+        📊 スクリーナー <span class="tag">Powered by TradingView</span>
+      </div>
+      <div class="card-body" style="padding:0;">
+        <div id="screener-container"></div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">✅ 個別銘柄チェック — 「割安放置」スコア簡易診断</div>
+      <div class="card-body">
+        <p class="muted">スクリーナーで気になった銘柄の指標を入力すると、簡易的な「割安×放置×カタリスト」スコアを算出します（投資判断の一次スクリーニング用。最終判断は必ず自分で財務諸表と業績動向を確認してください）。</p>
+
+        <div class="grid2" style="margin-top:12px;">
+          <div class="field">
+            <label>PER（倍）</label>
+            <input type="number" id="in-per" placeholder="例: 8" step="0.1">
+          </div>
+          <div class="field">
+            <label>PBR（倍）</label>
+            <input type="number" id="in-pbr" placeholder="例: 0.7" step="0.01">
+          </div>
+          <div class="field">
+            <label>配当利回り（%）</label>
+            <input type="number" id="in-div" placeholder="例: 3.5" step="0.1">
+          </div>
+          <div class="field">
+            <label>ROE（%）</label>
+            <input type="number" id="in-roe" placeholder="例: 9" step="0.1">
+          </div>
+          <div class="field">
+            <label>自己資本比率（%）</label>
+            <input type="number" id="in-equity" placeholder="例: 55" step="1">
+          </div>
+          <div class="field">
+            <label>直近3年の営業利益トレンド</label>
+            <select id="in-trend">
+              <option value="up">増加傾向</option>
+              <option value="flat" selected>横ばい</option>
+              <option value="down">減少傾向</option>
+            </select>
+          </div>
+          <div class="field">
+            <label>52週高値からの下落率（%）</label>
+            <input type="number" id="in-drawdown" placeholder="例: 30" step="1">
+          </div>
+          <div class="field">
+            <label>直近の材料・カタリスト</label>
+            <select id="in-catalyst">
+              <option value="none">特になし</option>
+              <option value="buyback">自社株買い・増配発表</option>
+              <option value="guidance_up">業績上方修正</option>
+              <option value="volume">出来高急増・注目度上昇</option>
+              <option value="restructure">事業再編・新規事業</option>
+            </select>
+          </div>
+        </div>
+
+        <button class="ctrl primary" id="btn-score" style="width:100%; margin-top:4px;">スコアを計算</button>
+
+        <div id="score-result" style="display:none;">
+          <div id="score-label">—</div>
+          <div id="score-bar-track"><div id="score-bar-fill"></div></div>
+          <ul id="score-notes"></ul>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div id="side-col">
+    <div class="card">
+      <div class="card-head">📚 見つけ方の考え方</div>
+      <div class="card-body">
+        <h3>① 「割安」をどう定義するか</h3>
+        <ul>
+          <li><code>PER</code>：業種平均・過去平均より低いか（目安：市場平均より明確に低い、10倍前後以下など）</li>
+          <li><code>PBR</code>：1倍割れは解散価値割れの目安。ROEとセットで見る</li>
+          <li><code>配当利回り</code>：市場平均超（日本株なら3%超が一つの目安）で減配リスクが低いか</li>
+          <li><code>PEG比率</code>（PER ÷ 利益成長率）：1倍未満なら成長の割に割安</li>
+          <li><code>EV/EBITDA</code>：借入の多い企業も含めた実質的な割安度</li>
+        </ul>
+
+        <h3>② 「放置」＝市場に見過ごされているサイン</h3>
+        <ul>
+          <li>出来高が薄く、値動きが乏しい（機関投資家の売買対象になっていない）</li>
+          <li>アナリストのカバレッジが少ない・レーティングが古い</li>
+          <li>時価総額が小さく指数・ETFの組入対象になっていない</li>
+          <li>ニュース露出やSNS等での言及が少ない</li>
+          <li>親会社上場・非中核事業などで「持たれ株」化している</li>
+        </ul>
+
+        <h3>③ 「今後の上昇」＝再評価のきっかけ（カタリスト）</h3>
+        <ul>
+          <li>自社株買い・増配・株主還元方針の転換発表</li>
+          <li>業績の上方修正、営業利益率の改善トレンド入り</li>
+          <li>大株主の売却一巡、需給悪化要因の解消</li>
+          <li>指数採用・ETF組入れ、格上げ（アナリスト初カバー）</li>
+          <li>事業再編・非中核事業売却によるROE改善</li>
+          <li>セクター全体への物色資金の流入（テーマ性の発生）</li>
+        </ul>
+
+        <div class="trap">
+          <b>バリュートラップに注意：</b> 割安に見えても、①構造的な業績悪化が続いている、②負債が過大でキャッシュフローが細っている、③ガバナンス上の懸念（不透明な資本政策・親子上場問題）がある場合は、「安いまま放置され続ける」リスクが高いので除外する。
+        </div>
+
+        <h3>④ 実践フロー</h3>
+        <ul>
+          <li>1. 左のスクリーナーで PER/PBR/配当利回り等で機械的に絞り込む</li>
+          <li>2. 候補を出来高・時価総額でさらに「放置度」でフィルタ</li>
+          <li>3. 個別に決算資料・有価証券報告書で業績トレンドと財務健全性を確認</li>
+          <li>4. カタリストの有無・発生確率を評価（下のチェックツールで簡易採点）</li>
+          <li>5. 分散投資＋長期保有前提でポジションを組む（単一銘柄集中は避ける）</li>
+        </ul>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">⚡ よく使うプリセット条件</div>
+      <div class="card-body">
+        <p class="muted">クリックすると、対応する目安の絞り込み条件（スクリーナーの列表示）に切り替えます。実際のPER/PBR等の数値フィルタはスクリーナー内の各列ヘッダーをクリックして設定してください。</p>
+        <div class="presets">
+          <button class="preset-btn" data-col="valuation" data-mkt="japan">日本・割安株</button>
+          <button class="preset-btn" data-col="dividends" data-mkt="japan">日本・高配当放置株</button>
+          <button class="preset-btn" data-col="valuation" data-mkt="america">米国・割安株</button>
+          <button class="preset-btn" data-col="margins" data-mkt="japan">日本・収益性改善株</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+/* ─── TradingView スクリーナーウィジェットの再構築 ─── */
+function buildScreener() {
+  const market = document.getElementById('sel-market').value;
+  const column = document.getElementById('sel-column').value;
+
+  const container = document.getElementById('screener-container');
+  container.innerHTML = `
+    <div class="tradingview-widget-container" id="screener-widget">
+      <div class="tradingview-widget-container__widget"></div>
+    </div>
+  `;
+
+  const script = document.createElement('script');
+  script.type = 'text/javascript';
+  script.src = 'https://s3.tradingview.com/external-embedding/embed-widget-screener.js';
+  script.async = true;
+  script.text = JSON.stringify({
+    width: '100%',
+    height: '700',
+    defaultColumn: column,
+    defaultScreen: 'general',
+    market: market,
+    showToolbar: true,
+    colorTheme: 'dark',
+    locale: 'ja',
+    isTransparent: false
+  });
+  document.getElementById('screener-widget').appendChild(script);
+}
+
+document.getElementById('sel-market').addEventListener('change', buildScreener);
+document.getElementById('sel-column').addEventListener('change', buildScreener);
+
+/* ─── プリセットボタン ─── */
+document.querySelectorAll('.preset-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    document.querySelectorAll('.preset-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+    document.getElementById('sel-market').value = btn.dataset.mkt;
+    document.getElementById('sel-column').value = btn.dataset.col;
+    buildScreener();
+  });
+});
+
+/* ─── 簡易スコア診断 ─── */
+document.getElementById('btn-score').addEventListener('click', () => {
+  const per      = parseFloat(document.getElementById('in-per').value);
+  const pbr      = parseFloat(document.getElementById('in-pbr').value);
+  const div      = parseFloat(document.getElementById('in-div').value);
+  const roe      = parseFloat(document.getElementById('in-roe').value);
+  const equity   = parseFloat(document.getElementById('in-equity').value);
+  const trend    = document.getElementById('in-trend').value;
+  const drawdown = parseFloat(document.getElementById('in-drawdown').value);
+  const catalyst = document.getElementById('in-catalyst').value;
+
+  let score = 0;
+  const maxScore = 100;
+  const notes = [];
+
+  // 割安性 (40点)
+  if (!isNaN(per)) {
+    if (per > 0 && per <= 12) { score += 15; notes.push({t: `PER ${per}倍：割安水準`, cls: 'ok'}); }
+    else if (per > 12 && per <= 18) { score += 7; notes.push({t: `PER ${per}倍：やや割安〜中立`, cls: 'warn'}); }
+    else { notes.push({t: `PER ${per}倍：割安とは言いにくい`, cls: 'bad'}); }
+  }
+  if (!isNaN(pbr)) {
+    if (pbr > 0 && pbr <= 1.0) { score += 15; notes.push({t: `PBR ${pbr}倍：解散価値割れ水準`, cls: 'ok'}); }
+    else if (pbr > 1.0 && pbr <= 1.5) { score += 7; notes.push({t: `PBR ${pbr}倍：中立`, cls: 'warn'}); }
+    else { notes.push({t: `PBR ${pbr}倍：割高寄り`, cls: 'bad'}); }
+  }
+  if (!isNaN(div)) {
+    if (div >= 3.5) { score += 10; notes.push({t: `配当利回り ${div}%：高水準`, cls: 'ok'}); }
+    else if (div >= 2) { score += 5; notes.push({t: `配当利回り ${div}%：平均的`, cls: 'warn'}); }
+    else { notes.push({t: `配当利回り ${div}%：低め`, cls: 'bad'}); }
+  }
+
+  // 財務健全性・質 (30点) — バリュートラップ回避チェック
+  if (!isNaN(roe)) {
+    if (roe >= 8) { score += 12; notes.push({t: `ROE ${roe}%：資本効率は良好`, cls: 'ok'}); }
+    else if (roe >= 4) { score += 5; notes.push({t: `ROE ${roe}%：やや低め`, cls: 'warn'}); }
+    else { notes.push({t: `ROE ${roe}%：低収益性はバリュートラップ注意`, cls: 'bad'}); }
+  }
+  if (!isNaN(equity)) {
+    if (equity >= 40) { score += 8; notes.push({t: `自己資本比率 ${equity}%：財務は安定`, cls: 'ok'}); }
+    else if (equity >= 25) { score += 3; notes.push({t: `自己資本比率 ${equity}%：やや低め`, cls: 'warn'}); }
+    else { notes.push({t: `自己資本比率 ${equity}%：財務リスクに注意`, cls: 'bad'}); }
+  }
+  if (trend === 'up') { score += 10; notes.push({t: '営業利益は増加トレンド', cls: 'ok'}); }
+  else if (trend === 'flat') { score += 4; notes.push({t: '営業利益は横ばい', cls: 'warn'}); }
+  else { notes.push({t: '営業利益は減少トレンド：構造的悪化でないか要確認', cls: 'bad'}); }
+
+  // 放置度・需給 (10点)
+  if (!isNaN(drawdown)) {
+    if (drawdown >= 25 && drawdown <= 60) { score += 10; notes.push({t: `高値から${drawdown}%下落：見直し余地あり`, cls: 'ok'}); }
+    else if (drawdown > 60) { notes.push({t: `高値から${drawdown}%下落：下落理由を精査（トレンド転換の可能性）`, cls: 'warn'}); }
+    else { notes.push({t: `高値から${drawdown}%下落：下落幅は小さめ`, cls: 'warn'}); }
+  }
+
+  // カタリスト (20点)
+  const catalystMap = {
+    none:        { pt: 0,  t: 'カタリストは特になし：再評価のきっかけ待ち', cls: 'bad' },
+    buyback:     { pt: 20, t: '自社株買い・増配：需給と株主還元の両面でプラス', cls: 'ok' },
+    guidance_up: { pt: 20, t: '業績上方修正：ファンダメンタルズ改善の兆し', cls: 'ok' },
+    volume:      { pt: 12, t: '出来高急増：市場の注目が集まり始めている', cls: 'warn' },
+    restructure: { pt: 16, t: '事業再編・新規事業：中期的な収益構造改善に期待', cls: 'ok' },
+  };
+  const c = catalystMap[catalyst];
+  score += c.pt;
+  notes.push({ t: c.t, cls: c.cls });
+
+  const pct = Math.max(0, Math.min(100, Math.round((score / maxScore) * 100)));
+
+  let label, color;
+  if (pct >= 70) { label = `スコア ${pct}/100 — 「割安放置＋カタリスト」候補として有望`; color = 'var(--good)'; }
+  else if (pct >= 45) { label = `スコア ${pct}/100 — 条件は部分的に合致、追加確認を推奨`; color = 'var(--warn)'; }
+  else { label = `スコア ${pct}/100 — 現時点では条件不足`; color = 'var(--danger)'; }
+
+  document.getElementById('score-result').style.display = 'block';
+  document.getElementById('score-label').textContent = label;
+  document.getElementById('score-label').style.color = color;
+  document.getElementById('score-bar-fill').style.width = pct + '%';
+  document.getElementById('score-bar-fill').style.background = color;
+
+  const notesEl = document.getElementById('score-notes');
+  notesEl.innerHTML = '';
+  notes.forEach(n => {
+    const li = document.createElement('li');
+    li.className = n.cls;
+    li.textContent = n.t;
+    notesEl.appendChild(li);
+  });
+});
+
+/* ─── 初期化 ─── */
+buildScreener();
+</script>
+</body>
+</html>
