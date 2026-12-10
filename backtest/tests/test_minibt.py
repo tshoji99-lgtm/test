@@ -66,3 +66,21 @@ def test_sma_cross_runs_and_equity_consistent():
     assert len(r.equity) == len(data)
     assert (r.position >= 0).all()
     assert r.metrics["最大ドローダウン"] <= 0
+
+
+def test_lot_size_rounds_down():
+    b = SimBroker(cash=100_000, commission_rate=0, slippage=0, lot_size=100)
+    b.submit(250)
+    b.execute_pending(pd.Timestamp("2020-01-01"), 100)
+    assert b.position == 200
+    b2 = SimBroker(cash=15_000, commission_rate=0, slippage=0, lot_size=100)
+    b2.submit(1000)
+    b2.execute_pending(pd.Timestamp("2020-01-01"), 100)
+    assert b2.position == 100  # 現金不足でも単位の倍数に収める
+
+
+def test_validate_rejects_broken_prices():
+    from minibt.data import validate
+    data = make_data([10, -1, 12], [11, 12, 13])
+    with pytest.raises(ValueError, match="0以下"):
+        validate(data)

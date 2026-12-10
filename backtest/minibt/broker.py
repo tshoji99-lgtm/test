@@ -5,7 +5,7 @@
 - 買いはスリッページ分だけ不利な価格(高く)、売りは安く約定する。
 - 手数料 = 約定代金 × commission_rate(最低 min_commission)。
 - 現物ロングのみ。空売り不可、現金を超える買いは買える株数まで縮小する。
-- 株数は整数。
+- 株数は lot_size(売買単位)の倍数。日本株は通常 100。
 """
 from __future__ import annotations
 
@@ -26,12 +26,13 @@ class Fill:
 
 class SimBroker:
     def __init__(self, cash: float = 1_000_000, commission_rate: float = 0.001,
-                 min_commission: float = 0.0, slippage: float = 0.0005):
+                 min_commission: float = 0.0, slippage: float = 0.0005, lot_size: int = 1):
         self.initial_cash = cash
         self.cash = float(cash)
         self.commission_rate = commission_rate
         self.min_commission = min_commission
         self.slippage = slippage
+        self.lot_size = int(lot_size)
         self.position = 0
         self.avg_cost = 0.0           # 手数料込みの平均取得単価
         self.pending: list[int] = []  # 未約定の注文(正=買い株数, 負=売り株数)
@@ -40,7 +41,7 @@ class SimBroker:
     # --- 戦略から呼ばれる ---
     def submit(self, qty: int) -> None:
         """成行注文を出す。qty>0 で買い、qty<0 で売り。次の足の始値で約定。"""
-        qty = int(qty)
+        qty = int(qty / self.lot_size) * self.lot_size  # 売買単位に切り捨て(0方向)
         if qty != 0:
             self.pending.append(qty)
 
@@ -59,9 +60,9 @@ class SimBroker:
     def _buy(self, date, qty, price):
         # 手数料込みで現金に収まる株数まで減らす
         affordable = int(self.cash / (price * (1 + self.commission_rate)))
-        qty = min(qty, affordable)
+        qty = min(qty, affordable) // self.lot_size * self.lot_size
         while qty > 0 and qty * price + self._commission(qty * price) > self.cash:
-            qty -= 1  # 最低手数料がある場合の微調整
+            qty -= self.lot_size  # 最低手数料がある場合の微調整
         if qty <= 0:
             return
         notional = qty * price

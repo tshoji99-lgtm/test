@@ -40,6 +40,7 @@ def main():
     p.add_argument("--cash", type=float, default=1_000_000)
     p.add_argument("--commission", type=float, default=0.001, help="手数料率 (0.001 = 0.1%%)")
     p.add_argument("--slippage", type=float, default=0.0005, help="スリッページ率")
+    p.add_argument("--lot", type=int, default=1, help="売買単位(日本株は 100)")
     p.add_argument("--seed", type=int, default=42, help="合成データの乱数シード")
     p.add_argument("--out", default="output")
     a = p.parse_args()
@@ -51,7 +52,7 @@ def main():
     else:
         data, label = generate_synthetic(seed=a.seed, start=a.start), f"合成データ(seed={a.seed})"
 
-    kw = dict(cash=a.cash, commission_rate=a.commission, slippage=a.slippage)
+    kw = dict(cash=a.cash, commission_rate=a.commission, slippage=a.slippage, lot_size=a.lot)
     results = [run_backtest(data, SmaCross(a.fast, a.slow), **kw), run_backtest(data, BuyAndHold(), **kw)]
 
     print(f"\nデータ: {label}  {data.index[0].date()} 〜 {data.index[-1].date()}  ({len(data)} 本)")

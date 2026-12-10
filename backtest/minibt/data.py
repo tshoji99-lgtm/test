@@ -17,7 +17,24 @@ def _normalize(df: pd.DataFrame) -> pd.DataFrame:
     df = df[COLUMNS].dropna().sort_index()
     df.index = pd.to_datetime(df.index)
     df.index.name = "Date"
+    validate(df)
     return df
+
+
+def validate(df: pd.DataFrame) -> None:
+    """明らかに壊れたデータで計算を続けないための検査。問題があれば ValueError。"""
+    problems = []
+    prices = df[["Open", "High", "Low", "Close"]]
+    if (bad := int((prices <= 0).any(axis=1).sum())):
+        problems.append(f"価格が0以下の行: {bad}")
+    if (bad := int((df["High"] < df["Low"]).sum())):
+        problems.append(f"高値 < 安値 の行: {bad}")
+    if df.index.duplicated().any():
+        problems.append("日付の重複あり")
+    if len(df) < 2:
+        problems.append("データが2行未満")
+    if problems:
+        raise ValueError("データに異常があります: " + " / ".join(problems))
 
 
 def load_csv(path: str) -> pd.DataFrame:
@@ -26,13 +43,33 @@ def load_csv(path: str) -> pd.DataFrame:
 
 
 def load_yahoo(symbol: str, start: str, end: str | None = None) -> pd.DataFrame:
-    """Yahoo Finance から日足を取得(分割・配当調整済み)。要 yfinance とネット接続。"""
+    """Yahoo Finance から日足を取得。要 yfinance とネット接続。
+
+    原則は分割・配当を反映した調整済み価格を使う。ただし Yahoo の配当調整が
+    壊れている銘柄(調整後価格が0以下になる等)は、分割のみ反映の価格に切り替えて警告する。
+    """
+    import warnings
+
     import yfinance as yf
 
-    df = yf.download(symbol, start=start, end=end, progress=False, auto_adjust=True)
-    if df.empty:
+    raw = yf.download(symbol, start=start, end=end, progress=False, auto_adjust=False)
+    if raw.empty:
         raise RuntimeError(f"{symbol} のデータを取得できませんでした(ネットワーク・銘柄コードを確認してください)")
-    return _normalize(df)
+    if isinstance(raw.columns, pd.MultiIndex):
+        raw = raw.droplevel(1, axis=1)
+    raw = raw.dropna(subset=["Close", "Adj Close"])
+
+    factor = raw["Adj Close"] / raw["Close"]
+    if (factor > 0).all() and (factor <= 1.0001).all():
+        adj = raw.copy()
+        for c in ("Open", "High", "Low", "Close"):
+            adj[c] = raw[c] * factor
+    else:
+        warnings.warn(
+            f"{symbol}: Yahoo の配当調整済み価格が異常なため、分割のみ反映した価格を使います"
+            "(配当分のリターンは含まれません)", stacklevel=2)
+        adj = raw
+    return _normalize(adj.drop(columns="Adj Close"))
 
 
 def generate_synthetic(
