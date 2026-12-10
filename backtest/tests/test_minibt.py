@@ -1,0 +1,68 @@
+import sys
+from pathlib import Path
+
+import numpy as np
+import pandas as pd
+import pytest
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
+from minibt import BuyAndHold, SimBroker, SmaCross, Strategy, run_backtest  # noqa: E402
+from minibt.data import generate_synthetic  # noqa: E402
+
+
+def make_data(opens, closes):
+    idx = pd.bdate_range("2020-01-01", periods=len(opens))
+    o, c = np.array(opens, float), np.array(closes, float)
+    return pd.DataFrame({"Open": o, "High": np.maximum(o, c), "Low": np.minimum(o, c),
+                         "Close": c, "Volume": 1000}, index=idx)
+
+
+def test_order_fills_at_next_open():
+    """注文は出した足ではなく、次の足の始値で約定する(先読み防止)。"""
+    data = make_data([10, 20, 30], [11, 21, 31])
+    r = run_backtest(data, BuyAndHold(), cash=1000, commission_rate=0, slippage=0)
+    fill = r.trades.iloc[0]
+    assert fill["date"] == data.index[1]
+    assert fill["price"] == 20
+    assert r.position.iloc[0] == 0 and r.position.iloc[1] > 0
+
+
+def test_strategy_cannot_see_future():
+    seen = []
+
+    class Spy(Strategy):
+        def on_bar(self, ctx):
+            seen.append(len(ctx.history()))
+
+    run_backtest(make_data([1] * 5, [1] * 5), Spy())
+    assert seen == [1, 2, 3, 4, 5]
+
+
+def test_commission_and_slippage():
+    b = SimBroker(cash=10_000, commission_rate=0.01, slippage=0.01)
+    b.submit(10)
+    b.execute_pending(pd.Timestamp("2020-01-01"), 100)
+    assert b.position == 10
+    assert b.cash == pytest.approx(10_000 - 10 * 101 - 10 * 101 * 0.01)
+    b.submit(-10)
+    b.execute_pending(pd.Timestamp("2020-01-02"), 100)
+    assert b.position == 0
+    assert b.fills[-1].realized_pnl < 0  # 同値で売買すればコスト分だけ損
+
+
+def test_buy_limited_by_cash_and_no_short():
+    b = SimBroker(cash=1000, commission_rate=0.001, slippage=0)
+    b.submit(1000)
+    b.execute_pending(pd.Timestamp("2020-01-01"), 100)
+    assert b.position == 9 and b.cash >= 0
+    b.submit(-50)
+    b.execute_pending(pd.Timestamp("2020-01-02"), 100)
+    assert b.position == 0
+
+
+def test_sma_cross_runs_and_equity_consistent():
+    data = generate_synthetic(n_days=500, seed=1)
+    r = run_backtest(data, SmaCross(10, 30))
+    assert len(r.equity) == len(data)
+    assert (r.position >= 0).all()
+    assert r.metrics["最大ドローダウン"] <= 0
