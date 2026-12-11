@@ -128,3 +128,28 @@ def test_momentum_holds_only_in_uptrend():
     r = run_backtest(data, Momentum(lookback=3, threshold=0.0), cash=10_000, commission_rate=0, slippage=0)
     assert list(r.trades["side"]) == ["BUY", "SELL"]
     assert r.position.iloc[-1] == 0
+
+
+def test_cash_interest_accrues_by_calendar_days():
+    data = make_data([10] * 6, [10] * 6)  # 平日6日(週末をはさむ)
+    class Idle(Strategy):
+        def on_bar(self, ctx):
+            pass
+    r = run_backtest(data, Idle(), cash=1_000_000, cash_rate=0.0365)
+    days = (data.index[-1] - data.index[0]).days
+    assert r.equity.iloc[-1] == pytest.approx(1_000_000 * np.prod([1 + 0.0365 * d / 365 for d in np.diff(data.index).astype("timedelta64[D]").astype(int)]))
+    assert r.metrics["受取利息"] == pytest.approx(r.equity.iloc[-1] - 1_000_000)
+    assert days == 7
+    # 金利分しか増えていないので、超過リターンで測るシャープレシオはほぼ 0
+    assert abs(r.metrics["シャープレシオ"]) < 1e-6
+
+
+def test_rate_series_and_negative_rate_ignored():
+    data = make_data([10] * 4, [10] * 4)
+    rates = pd.Series([-0.01, -0.01, 0.0365, 0.0365], index=data.index)
+    class Idle(Strategy):
+        def on_bar(self, ctx):
+            pass
+    r = run_backtest(data, Idle(), cash=1000, cash_rate=rates)
+    assert r.equity.iloc[1] == 1000 and r.equity.iloc[2] == 1000  # マイナス金利は 0 扱い
+    assert r.equity.iloc[3] > 1000

@@ -25,9 +25,9 @@ import numpy as np
 import pandas as pd
 
 from minibt import BuyAndHold, Momentum, RsiReversion, SmaCross, compute_metrics, run_backtest
-from minibt.data import generate_synthetic, load_csv, load_yahoo
+from minibt.data import generate_synthetic, load_csv, load_rate, load_yahoo
 
-METRIC_KEYS = {"sharpe": "シャープレシオ(rf=0)", "cagr": "年率リターン(CAGR)"}
+METRIC_KEYS = {"sharpe": "シャープレシオ", "cagr": "年率リターン(CAGR)"}
 
 # 戦略ごとの 2 つのパラメータ(縦軸 p1・横軸 p2)、既定の候補、作り方、指標の計算に必要な日数
 STRATEGIES = {
@@ -83,8 +83,10 @@ def walk_forward(data, spec, g1, g2, first_test_year, last_year, train_years, me
                      "運用年のリターン": test.metrics["総リターン"],
                      "持ち続けるだけ": bh.metrics["総リターン"]})
         rets.append(pd.DataFrame({"wf": test.equity.pct_change().fillna(0),
-                                  "bh": bh.equity.pct_change().fillna(0)}))
-    return pd.DataFrame(rows), pd.concat(rets)
+                                  "bh": bh.equity.pct_change().fillna(0), "rf": test.rf,
+                                  "held": (test.position > 0).astype(float)}))
+    rets = pd.concat(rets)
+    return pd.DataFrame(rows), rets
 
 
 def main():
@@ -103,6 +105,9 @@ def main():
     p.add_argument("--commission", type=float, default=0.001)
     p.add_argument("--slippage", type=float, default=0.0005)
     p.add_argument("--lot", type=int, default=1)
+    rate = p.add_mutually_exclusive_group()
+    rate.add_argument("--rate", type=float, default=0.0, help="現金の年利(固定。0.04 = 4%%)")
+    rate.add_argument("--rate-symbol", help="現金の金利を Yahoo から取得(米国株なら ^IRX)")
     p.add_argument("--out", default="output")
     a = p.parse_args()
 
@@ -117,7 +122,8 @@ def main():
     g1 = [float(x) for x in (a.grid1 or spec["grid1"]).split(",")]
     g2 = [float(x) for x in (a.grid2 or spec["grid2"]).split(",")]
     metric = METRIC_KEYS[a.metric]
-    kw = dict(commission_rate=a.commission, slippage=a.slippage, lot_size=a.lot)
+    cash_rate = load_rate(a.rate_symbol, a.start, a.end) if a.rate_symbol else a.rate
+    kw = dict(commission_rate=a.commission, slippage=a.slippage, lot_size=a.lot, cash_rate=cash_rate)
     # 助走期間: 最長の移動平均が計算できるところから学習を始める
     warmup_end = data.index[spec["warmup"](g1, g2)]
     split = pd.Timestamp(a.split)
@@ -125,6 +131,7 @@ def main():
     n_combo = sum(spec["valid"](x, y) for x, y in product(g1, g2))
 
     print(f"\nデータ: {label}  {data.index[0].date()} 〜 {data.index[-1].date()}")
+    print(f"現金の金利: {a.rate_symbol + '(日々の実績値)' if a.rate_symbol else f'{a.rate:.2%}(固定)'}")
     print(f"戦略: {spec['label']}  パラメータ候補: {n_combo} 通り({spec['p1']} × {spec['p2']}) / 最適化の指標: {metric}")
 
     # ---- 1. 期間分割 ----
@@ -150,12 +157,14 @@ def main():
     pd.set_option("display.unicode.east_asian_width", True)
     print(wf.to_string(index=False, formatters={
         "学習期間の成績": "{:.2f}".format, "運用年のリターン": "{:+.1%}".format, "持ち続けるだけ": "{:+.1%}".format}))
-    eq = (1 + rets).cumprod()
-    m_wf, m_bh = compute_metrics(eq["wf"]), compute_metrics(eq["bh"])
+    eq = (1 + rets[["wf", "bh"]]).cumprod()
+    m_wf, m_bh = compute_metrics(eq["wf"], rf=rets["rf"]), compute_metrics(eq["bh"], rf=rets["rf"])
     print(f"  通算 {eq.index[0].date()} 〜 {eq.index[-1].date()}")
-    for k in ("年率リターン(CAGR)", "シャープレシオ(rf=0)", "最大ドローダウン"):
+    for k in ("年率リターン(CAGR)", "シャープレシオ", "最大ドローダウン"):
         fmt = "{:.2f}" if "シャープ" in k else "{:.1%}"
         print(f"    {k:20} ウォークフォワード {fmt.format(m_wf[k]):>8}   持ち続けるだけ {fmt.format(m_bh[k]):>8}")
+    print(f"    {'保有していた日の割合':18} ウォークフォワード {rets['held'].mean():>8.0%}")
+    print(f"    {'現金の平均利回り(年率)':16} {rets['rf'].mean() * 252:>8.2%}")
 
     # ---- 図 ----
     out = Path(a.out) / f"optimize_{label.replace('^', '_')}_{a.strategy}"

@@ -17,6 +17,8 @@ python run_backtest.py --symbol SPY --start 2015-01-01  # Yahoo Finance の実�
 python run_backtest.py --symbol 7203.T --lot 100        # 日本株(トヨタ、100株単位)
 python run_backtest.py --csv data/prices.csv            # 手持ちの CSV
 python run_backtest.py --symbol SPY --fast 10 --slow 50 --commission 0.0005
+python run_backtest.py --symbol SPY --rate-symbol ^IRX            # 現金に米国3か月国債の金利をつける
+python run_backtest.py --symbol 7203.T --lot 100 --rate 0.002     # 現金に固定の年利 0.2% をつける
 ```
 
 結果は画面に指標表、`output/report.png` に価格・売買点・資産推移・ドローダウンのグラフ、`output/trades.csv` に約定履歴が出力されます。比較用に Buy & Hold(最初に買って持ち続ける)も同時に計算します。
@@ -39,6 +41,8 @@ python run_backtest.py --symbol SPY --fast 10 --slow 50 --commission 0.0005
 - 戦略は **各日の終値が確定した後** に呼ばれ、そこで出した注文は **翌日の始値** で約定します。当日の終値を見て当日の価格で売買する「先読み」を防ぐためです。
 - 成行注文のみ、現物の買いと売りのみ(空売り・信用取引なし)。株数は `--lot` で指定した売買単位の倍数(既定は1株、日本株は100株)。
 - 手数料は約定代金の 0.1%、スリッページは 0.05%(どちらも変更可能)。
+- 保有していない間の現金には金利をつけられます(既定は0%)。`--rate 0.04` で固定の年利、`--rate-symbol ^IRX` で米国3か月国債の日々の実績利回りを使います。前日の金利 × 暦日数 ÷ 365 を毎日加算し、マイナス金利は0として扱います。
+- シャープレシオは、現金の金利を差し引いた超過リターンで計算します。金利が0のときは単純なシャープレシオと同じです。
 - 板の厚み・ストップ高安・配当の受け取り・税金は考慮していません。
 
 ## 実データについて
@@ -60,6 +64,7 @@ python optimize.py --symbol SPY --strategy rsi           # 逆張り
 python optimize.py --symbol SPY --strategy momentum      # モメンタム
 python optimize.py --symbol 7203.T --lot 100 --split 2021-01-01 --train-years 3
 python optimize.py --symbol QQQ --metric cagr --grid1 5,10,20 --grid2 50,100,200
+python optimize.py --symbol SPY --strategy rsi --rate-symbol ^IRX   # 現金に金利をつけて比較
 ```
 
 | `--strategy` | 内容 | 縦軸 (`--grid1`) | 横軸 (`--grid2`) |

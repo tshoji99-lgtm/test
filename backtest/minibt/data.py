@@ -84,6 +84,32 @@ def load_yahoo(symbol: str, start: str, end: str | None = None,
     return df
 
 
+def load_rate(symbol: str = "^IRX", start: str = "2010-01-01", end: str | None = None,
+              cache_dir: str | None = "data/cache") -> pd.Series:
+    """金利を Yahoo Finance から取得し、年利の小数(4.5% → 0.045)の Series で返す。
+
+    既定の ^IRX は米国3か月国債の利回り(%表示)。米国株の現金金利の目安になる。
+    """
+    from pathlib import Path
+
+    cache = Path(cache_dir) / f"rate{symbol}_{start}_{end}.csv".replace("^", "_") if cache_dir and end else None
+    if cache and cache.exists():
+        s = pd.read_csv(cache, index_col=0, parse_dates=True).iloc[:, 0]
+    else:
+        import yfinance as yf
+
+        raw = yf.download(symbol, start=start, end=end, progress=False, auto_adjust=False)
+        if raw.empty:
+            raise RuntimeError(f"金利 {symbol} を取得できませんでした")
+        s = raw["Close"].squeeze().dropna() / 100
+        s.index = pd.to_datetime(s.index)
+        if cache:
+            cache.parent.mkdir(parents=True, exist_ok=True)
+            s.rename("rate").to_csv(cache)
+    s.name = "rate"
+    return s
+
+
 def generate_synthetic(
     n_days: int = 252 * 10,
     start_price: float = 100.0,

@@ -6,6 +6,7 @@
 - 手数料 = 約定代金 × commission_rate(最低 min_commission)。
 - 現物ロングのみ。空売り不可、現金を超える買いは買える株数まで縮小する。
 - 株数は lot_size(売買単位)の倍数。日本株は通常 100。
+- 現金には金利がつく(accrue_interest。年率 × 暦日数 / 365 の単利を毎日加算)。
 """
 from __future__ import annotations
 
@@ -37,6 +38,7 @@ class SimBroker:
         self.avg_cost = 0.0           # 手数料込みの平均取得単価
         self.pending: list[int] = []  # 未約定の注文(正=買い株数, 負=売り株数)
         self.fills: list[Fill] = []
+        self.interest = 0.0           # 受け取った利息の累計
 
     # --- 戦略から呼ばれる ---
     def submit(self, qty: int) -> None:
@@ -46,6 +48,13 @@ class SimBroker:
             self.pending.append(qty)
 
     # --- エンジンから呼ばれる ---
+    def accrue_interest(self, annual_rate: float, days: float) -> None:
+        """現金に days 日分の利息をつける。マイナス金利は個人の預り金には適用されない想定で 0 とする。"""
+        if self.cash > 0 and annual_rate > 0 and days > 0:
+            amount = self.cash * annual_rate * days / 365
+            self.cash += amount
+            self.interest += amount
+
     def _commission(self, notional: float) -> float:
         return max(notional * self.commission_rate, self.min_commission)
 

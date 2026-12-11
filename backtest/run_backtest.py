@@ -15,13 +15,13 @@ matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 
 from minibt import BuyAndHold, SmaCross, run_backtest
-from minibt.data import generate_synthetic, load_csv, load_yahoo
+from minibt.data import generate_synthetic, load_csv, load_rate, load_yahoo
 
 
 def fmt(key, v):
     if isinstance(v, float) and any(k in key for k in ("リターン", "ボラ", "ドローダウン", "勝率")):
         return f"{v:8.2%}"
-    if key in ("最終資産", "手数料合計"):
+    if key in ("最終資産", "手数料合計", "受取利息"):
         return f"{v:14,.0f}"
     if isinstance(v, float):
         return f"{v:8.2f}"
@@ -41,6 +41,9 @@ def main():
     p.add_argument("--commission", type=float, default=0.001, help="手数料率 (0.001 = 0.1%%)")
     p.add_argument("--slippage", type=float, default=0.0005, help="スリッページ率")
     p.add_argument("--lot", type=int, default=1, help="売買単位(日本株は 100)")
+    rate = p.add_mutually_exclusive_group()
+    rate.add_argument("--rate", type=float, default=0.0, help="現金の年利(固定。0.04 = 4%%)")
+    rate.add_argument("--rate-symbol", help="現金の金利を Yahoo から取得(米国株なら ^IRX)")
     p.add_argument("--seed", type=int, default=42, help="合成データの乱数シード")
     p.add_argument("--out", default="output")
     a = p.parse_args()
@@ -52,7 +55,9 @@ def main():
     else:
         data, label = generate_synthetic(seed=a.seed, start=a.start), f"合成データ(seed={a.seed})"
 
-    kw = dict(cash=a.cash, commission_rate=a.commission, slippage=a.slippage, lot_size=a.lot)
+    cash_rate = load_rate(a.rate_symbol, a.start, a.end) if a.rate_symbol else a.rate
+    kw = dict(cash=a.cash, commission_rate=a.commission, slippage=a.slippage, lot_size=a.lot,
+              cash_rate=cash_rate)
     results = [run_backtest(data, SmaCross(a.fast, a.slow), **kw), run_backtest(data, BuyAndHold(), **kw)]
 
     print(f"\nデータ: {label}  {data.index[0].date()} 〜 {data.index[-1].date()}  ({len(data)} 本)")

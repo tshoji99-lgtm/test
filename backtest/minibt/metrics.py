@@ -11,8 +11,11 @@ def max_drawdown(equity: pd.Series) -> float:
     return float((equity / equity.cummax() - 1).min())
 
 
-def compute_metrics(equity: pd.Series, trades: pd.DataFrame | None = None) -> dict:
+def compute_metrics(equity: pd.Series, trades: pd.DataFrame | None = None,
+                    rf: pd.Series | None = None) -> dict:
+    """rf: 各日の現金の利回り(その日1日分。年率ではない)。シャープレシオはこれを差し引いた超過リターンで計算する。"""
     rets = equity.pct_change().dropna()
+    excess = rets - (rf.reindex(rets.index).fillna(0) if rf is not None else 0)
     years = len(equity) / TRADING_DAYS
     total = equity.iloc[-1] / equity.iloc[0] - 1
     vol = rets.std() * np.sqrt(TRADING_DAYS)
@@ -21,7 +24,7 @@ def compute_metrics(equity: pd.Series, trades: pd.DataFrame | None = None) -> di
         "総リターン": float(total),
         "年率リターン(CAGR)": float((1 + total) ** (1 / years) - 1) if years > 0 else 0.0,
         "年率ボラティリティ": float(vol),
-        "シャープレシオ(rf=0)": float(rets.mean() * TRADING_DAYS / vol) if vol > 0 else 0.0,
+        "シャープレシオ": float(excess.mean() * TRADING_DAYS / vol) if vol > 0 else 0.0,
         "最大ドローダウン": max_drawdown(equity),
     }
     if trades is not None and len(trades):
