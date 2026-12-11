@@ -31,6 +31,7 @@ python run_backtest.py --symbol 7203.T --lot 100 --rate 0.002     # 現金に固
 | `minibt/broker.py` | 模擬ブローカー:注文・約定・手数料・スリッページ・現金と株数の管理 |
 | `minibt/strategy.py` | 戦略の基底クラスとサンプル戦略(移動平均クロス、RSI逆張り、モメンタム、Buy & Hold) |
 | `minibt/engine.py` | バックテストのメインループ |
+| `minibt/portfolio.py` | 複数銘柄のバックテスト(乗り換えモメンタム、均等配分、単独保有) |
 | `minibt/metrics.py` | 成績指標(CAGR、シャープレシオ、最大ドローダウン、勝率など) |
 | `run_backtest.py` | 実行スクリプト |
 | `optimize.py` | 過剰最適化の確認(期間分割・ウォークフォワード) |
@@ -65,6 +66,8 @@ python optimize.py --symbol SPY --strategy momentum      # モメンタム
 python optimize.py --symbol 7203.T --lot 100 --split 2021-01-01 --train-years 3
 python optimize.py --symbol QQQ --metric cagr --grid1 5,10,20 --grid2 50,100,200
 python optimize.py --symbol SPY --strategy rsi --rate-symbol ^IRX   # 現金に金利をつけて比較
+python optimize.py --strategy rotation --rate-symbol ^IRX            # 複数銘柄の乗り換え(既定は SPY,EWJ,IEF,GLD)
+python optimize.py --strategy rotation --universe SPY,EFA,TLT,GLD,VNQ --start 2005-01-01 --split 2015-01-01 --rate-symbol ^IRX
 ```
 
 | `--strategy` | 内容 | 縦軸 (`--grid1`) | 横軸 (`--grid2`) |
@@ -72,6 +75,10 @@ python optimize.py --symbol SPY --strategy rsi --rate-symbol ^IRX   # 現金に�
 | `sma`(既定) | 短期移動平均が長期を上回れば保有 | fast(短期日数) | slow(長期日数) |
 | `rsi` | 逆張り。RSI が entry 未満(売られすぎ)で買い、50 を超えたら売り | period(RSIの日数) | entry(買いの基準) |
 | `momentum` | 過去 lookback 日のリターンが threshold を超えていれば保有 | lookback(日数) | threshold(例 0.05 = +5%) |
+| `rotation` | 複数銘柄(`--universe`)。月末に過去 lookback 日のリターン上位 top_n 銘柄へ均等に乗り換え。現金の利回りに負けている銘柄は買わず現金で持つ | lookback(日数) | top_n(保有銘柄数) |
+
+`rotation` の比較対象は、全銘柄の均等配分(毎月末に比率を戻す)と、`--universe` の先頭銘柄の単独保有の2つです。均等配分に勝てない場合、成績の良さは乗り換えではなく分散投資によるものです。
+全銘柄にデータがある日だけを使うので、銘柄の上場日や祝日の違いに注意してください(異なる国の市場の銘柄を混ぜる場合など)。
 
 1. **期間分割**: 学習期間(既定は2019年末まで)で成績が最良のパラメータを選び、見ていない検証期間(2020年以降)で何位になるかを見ます。学習期間と検証期間の成績の順位相関も出します。
 2. **ウォークフォワード**: 「直前5年で最適化して翌1年で運用」を1年ずつずらして繰り返し、その時点で知り得た情報だけで運用した場合の通算成績を出します。実運用に最も近い評価です。

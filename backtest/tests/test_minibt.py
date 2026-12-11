@@ -153,3 +153,33 @@ def test_rate_series_and_negative_rate_ignored():
     r = run_backtest(data, Idle(), cash=1000, cash_rate=rates)
     assert r.equity.iloc[1] == 1000 and r.equity.iloc[2] == 1000  # マイナス金利は 0 扱い
     assert r.equity.iloc[3] > 1000
+
+
+def test_portfolio_rotation_picks_strongest_and_goes_to_cash():
+    from minibt.portfolio import DualMomentum, run_portfolio_backtest
+    idx = pd.bdate_range("2020-01-01", "2020-04-30")
+    n = len(idx)
+    up = np.linspace(100, 150, n)
+    flat = np.full(n, 100.0)
+    down = np.linspace(100, 60, n)
+    mk = lambda c: pd.DataFrame({"Open": c, "High": c, "Low": c, "Close": c, "Volume": 1}, index=idx)
+    datas = {"UP": mk(up), "FLAT": mk(flat), "DOWN": mk(down)}
+    r = run_portfolio_backtest(datas, DualMomentum(lookback=10, top_n=1), cash=100_000,
+                               commission_rate=0, slippage=0)
+    assert set(r.trades["symbol"]) == {"UP"}
+    # 全銘柄が下落なら現金
+    r2 = run_portfolio_backtest({"DOWN": mk(down), "FLAT": mk(flat)}, DualMomentum(lookback=10, top_n=1),
+                                cash=100_000, cash_rate=0.05, commission_rate=0, slippage=0)
+    assert r2.trades.empty
+    assert r2.equity.iloc[-1] > 100_000  # 金利だけ増える
+
+
+def test_portfolio_trades_next_open_and_sells_before_buys():
+    from minibt.portfolio import PortfolioBroker
+    b = PortfolioBroker(["A", "B"], cash=1000, commission_rate=0, slippage=0)
+    b.set_target({"A": 10})
+    b.execute_pending(pd.Timestamp("2020-01-01"), {"A": 100, "B": 50})
+    assert b.positions == {"A": 10, "B": 0} and b.cash == 0
+    b.set_target({"B": 20})  # A を売った代金で B を買う
+    b.execute_pending(pd.Timestamp("2020-01-02"), {"A": 100, "B": 50})
+    assert b.positions == {"A": 0, "B": 20} and b.cash == 0

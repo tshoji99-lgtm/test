@@ -23,6 +23,7 @@ class Fill:
     price: float       # スリッページ込みの約定単価
     commission: float
     realized_pnl: float = 0.0  # 売りのときの実現損益(手数料込み)
+    symbol: str = ""           # 複数銘柄のときの銘柄コード
 
 
 class SimBroker:
