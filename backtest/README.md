@@ -27,7 +27,7 @@ python run_backtest.py --symbol SPY --fast 10 --slow 50 --commission 0.0005
 |---|---|
 | `minibt/data.py` | データ取得(CSV / Yahoo Finance / 合成データ) |
 | `minibt/broker.py` | 模擬ブローカー:注文・約定・手数料・スリッページ・現金と株数の管理 |
-| `minibt/strategy.py` | 戦略の基底クラスとサンプル戦略(移動平均クロス、Buy & Hold) |
+| `minibt/strategy.py` | 戦略の基底クラスとサンプル戦略(移動平均クロス、RSI逆張り、モメンタム、Buy & Hold) |
 | `minibt/engine.py` | バックテストのメインループ |
 | `minibt/metrics.py` | 成績指標(CAGR、シャープレシオ、最大ドローダウン、勝率など) |
 | `run_backtest.py` | 実行スクリプト |
@@ -55,21 +55,30 @@ python run_backtest.py --symbol SPY --fast 10 --slow 50 --commission 0.0005
 過去データにだけ合ったパラメータを選んでいないかを確かめます。
 
 ```bash
-python optimize.py --symbol SPY
+python optimize.py --symbol SPY                          # 移動平均クロス
+python optimize.py --symbol SPY --strategy rsi           # 逆張り
+python optimize.py --symbol SPY --strategy momentum      # モメンタム
 python optimize.py --symbol 7203.T --lot 100 --split 2021-01-01 --train-years 3
-python optimize.py --symbol QQQ --metric cagr --fast 5,10,20 --slow 50,100,200
+python optimize.py --symbol QQQ --metric cagr --grid1 5,10,20 --grid2 50,100,200
 ```
+
+| `--strategy` | 内容 | 縦軸 (`--grid1`) | 横軸 (`--grid2`) |
+|---|---|---|---|
+| `sma`(既定) | 短期移動平均が長期を上回れば保有 | fast(短期日数) | slow(長期日数) |
+| `rsi` | 逆張り。RSI が entry 未満(売られすぎ)で買い、50 を超えたら売り | period(RSIの日数) | entry(買いの基準) |
+| `momentum` | 過去 lookback 日のリターンが threshold を超えていれば保有 | lookback(日数) | threshold(例 0.05 = +5%) |
 
 1. **期間分割**: 学習期間(既定は2019年末まで)で成績が最良のパラメータを選び、見ていない検証期間(2020年以降)で何位になるかを見ます。学習期間と検証期間の成績の順位相関も出します。
 2. **ウォークフォワード**: 「直前5年で最適化して翌1年で運用」を1年ずつずらして繰り返し、その時点で知り得た情報だけで運用した場合の通算成績を出します。実運用に最も近い評価です。
 
-`output/optimize_<銘柄>/overfit_report.png` に、学習期間と検証期間の成績のヒートマップ(黒枠が学習期間で最良の設定)と、ウォークフォワードの資産推移が出ます。
+`output/optimize_<銘柄>_<戦略>/overfit_report.png` に、学習期間と検証期間の成績のヒートマップ(黒枠が学習期間で最良の設定)と、ウォークフォワードの資産推移が出ます。
 
 読み方の目安:
 - 学習期間で最良の設定が、検証期間でも上位に残るか。
 - 最良の設定の周り(ヒートマップの隣のマス)も成績が良いか。1マスだけ突出しているなら偶然の可能性が高いです。
 - 順位相関が低い、またはマイナスの場合は、「過去に良かった設定を選ぶ」こと自体に意味がありません。
 - ウォークフォワードの通算成績が、比較対象(持ち続けるだけ)に勝っているか。
+- たくさんの戦略・銘柄を試すと、偶然勝つものが一定の割合で出てきます。1つだけ勝った場合は、年ごとの内訳(`walk_forward.csv`)を見て、特定の年だけで勝っていないか確認してください。
 
 ## 自分の戦略を作る
 

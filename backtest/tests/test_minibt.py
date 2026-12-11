@@ -102,3 +102,29 @@ def test_start_end_uses_prior_history_without_trading_before_start():
 
     bh = run_backtest(data, BuyAndHold(), start=start)
     assert bh.trades["date"].min() > start  # 開始前には約定しない
+
+
+def test_rsi_values():
+    from minibt.strategy import rsi
+    assert rsi(np.array([1, 2, 3, 4.0]), 3) == 100
+    assert rsi(np.array([4, 3, 2, 1.0]), 3) == 0
+    assert rsi(np.array([1, 2, 1, 2.0]), 3) == pytest.approx(200 / 3)
+
+
+def test_rsi_reversion_buys_after_drop_and_sells_on_recovery():
+    from minibt import RsiReversion
+    closes = [100, 99, 98, 97, 96, 97, 98, 99, 100, 101]
+    data = make_data(closes, closes)
+    r = run_backtest(data, RsiReversion(period=3, entry=10, exit=60), cash=10_000, commission_rate=0, slippage=0)
+    sides = list(r.trades["side"])
+    assert sides[:2] == ["BUY", "SELL"]
+    assert r.trades["date"].iloc[0] == data.index[4]  # 下落3日目(index 3)の翌日に買う
+
+
+def test_momentum_holds_only_in_uptrend():
+    from minibt import Momentum
+    closes = list(range(100, 110)) + list(range(110, 100, -1))
+    data = make_data(closes, closes)
+    r = run_backtest(data, Momentum(lookback=3, threshold=0.0), cash=10_000, commission_rate=0, slippage=0)
+    assert list(r.trades["side"]) == ["BUY", "SELL"]
+    assert r.position.iloc[-1] == 0

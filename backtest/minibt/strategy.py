@@ -71,3 +71,50 @@ class SmaCross(Strategy):
             ctx.order_target_percent(1.0)
         elif fast_ma < slow_ma and ctx.position > 0:
             ctx.broker.submit(-ctx.position)
+
+
+def rsi(closes: np.ndarray, period: int) -> float:
+    """直近 period 日の値上がり幅と値下がり幅から計算する RSI(0〜100、単純平均版)。"""
+    diff = np.diff(closes[-(period + 1):])
+    gain, loss = diff[diff > 0].sum(), -diff[diff < 0].sum()
+    if gain + loss == 0:
+        return 50.0
+    return 100.0 * gain / (gain + loss)
+
+
+class RsiReversion(Strategy):
+    """逆張り: RSI が entry を下回る(売られすぎ)と全力買い、exit を上回る(平均まで戻る)と全部売り。"""
+
+    def __init__(self, period: int = 2, entry: float = 10, exit: float = 50):
+        if not 0 < entry < exit < 100:
+            raise ValueError("0 < entry < exit < 100 にしてください")
+        self.period, self.entry, self.exit = int(period), entry, exit
+        self.name = f"RSI Reversion ({self.period}, <{entry:g} / >{exit:g})"
+
+    def on_bar(self, ctx):
+        closes = ctx.history("Close")
+        if len(closes) <= self.period:
+            return
+        r = rsi(closes, self.period)
+        if r < self.entry and ctx.position == 0:
+            ctx.order_target_percent(1.0)
+        elif r > self.exit and ctx.position > 0:
+            ctx.broker.submit(-ctx.position)
+
+
+class Momentum(Strategy):
+    """モメンタム(順張り): 過去 lookback 日のリターンが threshold を上回っていれば保有、下回れば手放す。"""
+
+    def __init__(self, lookback: int = 250, threshold: float = 0.0):
+        self.lookback, self.threshold = int(lookback), threshold
+        self.name = f"Momentum ({self.lookback}d, >{threshold:+.0%})"
+
+    def on_bar(self, ctx):
+        closes = ctx.history("Close")
+        if len(closes) <= self.lookback:
+            return
+        ret = closes[-1] / closes[-1 - self.lookback] - 1
+        if ret > self.threshold and ctx.position == 0:
+            ctx.order_target_percent(1.0)
+        elif ret <= self.threshold and ctx.position > 0:
+            ctx.broker.submit(-ctx.position)
