@@ -183,3 +183,13 @@ def test_portfolio_trades_next_open_and_sells_before_buys():
     b.set_target({"B": 20})  # A を売った代金で B を買う
     b.execute_pending(pd.Timestamp("2020-01-02"), {"A": 100, "B": 50})
     assert b.positions == {"A": 0, "B": 20} and b.cash == 0
+
+
+def test_constant_mix_keeps_weight():
+    from minibt import ConstantMix
+    idx = pd.bdate_range("2020-01-01", "2020-06-30")
+    c = np.linspace(100, 200, len(idx))
+    data = pd.DataFrame({"Open": c, "High": c, "Low": c, "Close": c, "Volume": 1}, index=idx)
+    r = run_backtest(data, ConstantMix(0.5), cash=1_000_000, commission_rate=0, slippage=0)
+    w = r.position * data["Close"] / r.equity
+    assert w.iloc[30:].between(0.45, 0.55).all()

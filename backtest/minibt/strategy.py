@@ -118,3 +118,23 @@ class Momentum(Strategy):
             ctx.order_target_percent(1.0)
         elif ret <= self.threshold and ctx.position > 0:
             ctx.broker.submit(-ctx.position)
+
+
+class ConstantMix(Strategy):
+    """資産の weight(0〜1)を常に株で持ち、残りは現金。月初に比率を戻す(ずれが tolerance 未満なら何もしない)。
+    「売買のタイミング」を一切取らずに、保有比率だけを下げた場合の比較対象。"""
+
+    def __init__(self, weight: float, tolerance: float = 0.02):
+        self.weight, self.tolerance = weight, tolerance
+        self.name = f"Constant {weight:.0%} stock"
+        self._last_month = None
+
+    def on_bar(self, ctx):
+        month = (ctx.date.year, ctx.date.month)
+        if month == self._last_month:
+            return
+        self._last_month = month
+        eq = ctx.broker.equity(ctx.close)
+        current = ctx.position * ctx.close / eq if eq > 0 else 0.0
+        if abs(current - self.weight) >= self.tolerance:
+            ctx.order_target_percent(self.weight)
