@@ -35,6 +35,7 @@ python run_backtest.py --symbol 7203.T --lot 100 --rate 0.002     # 現金に固
 | `minibt/metrics.py` | 成績指標(CAGR、シャープレシオ、最大ドローダウン、勝率など) |
 | `run_backtest.py` | 実行スクリプト |
 | `optimize.py` | 過剰最適化の確認(期間分割・ウォークフォワード) |
+| `compare_universes.py` | 乗り換えモメンタムを、対象資産の組み合わせを変えて一括比較 |
 | `tests/` | 動作テスト(`python -m pytest tests`) |
 
 ## 約定ルール(現実との差に注意)
@@ -91,6 +92,17 @@ python optimize.py --strategy rotation --universe SPY,EFA,TLT,GLD,VNQ --start 20
 - 順位相関が低い、またはマイナスの場合は、「過去に良かった設定を選ぶ」こと自体に意味がありません。
 - ウォークフォワードの通算成績が、比較対象(持ち続けるだけ)に勝っているか。
 - たくさんの戦略・銘柄を試すと、偶然勝つものが一定の割合で出てきます。1つだけ勝った場合は、年ごとの内訳(`walk_forward.csv`)を見て、特定の年だけで勝っていないか確認してください。
+
+## 対象資産の組み合わせの比較(`compare_universes.py`)
+
+乗り換えモメンタムの成績が、対象資産の選び方に左右されていないかを確かめます。
+
+```bash
+python compare_universes.py                                            # 既定の5通り
+python compare_universes.py --universe "Mine=SPY,EFA,TLT" --universe "Base=SPY,EWJ,IEF,GLD"
+```
+
+組み合わせごとに、ウォークフォワード・設定固定(6か月・上位2、12か月・上位1)・均等配分・先頭銘柄の単独保有を、評価期間(既定は2010年〜)と2008年の金融危機(2007年10月〜2009年3月)で比較します。結果は画面の表、`output/universes/summary.csv`、`output/universes/universes.png` に出ます。
 
 ## 自分の戦略を作る
 
