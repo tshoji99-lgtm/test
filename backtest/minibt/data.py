@@ -42,13 +42,21 @@ def load_csv(path: str) -> pd.DataFrame:
     return _normalize(pd.read_csv(path, index_col=0, parse_dates=True))
 
 
-def load_yahoo(symbol: str, start: str, end: str | None = None) -> pd.DataFrame:
+def load_yahoo(symbol: str, start: str, end: str | None = None,
+               cache_dir: str | None = "data/cache") -> pd.DataFrame:
     """Yahoo Finance から日足を取得。要 yfinance とネット接続。
 
     原則は分割・配当を反映した調整済み価格を使う。ただし Yahoo の配当調整が
     壊れている銘柄(調整後価格が0以下になる等)は、分割のみ反映の価格に切り替えて警告する。
     """
     import warnings
+    from pathlib import Path
+
+    cache = None
+    if cache_dir and end:  # 終了日が決まっている取得だけ保存して再利用する(再現性と回数制限対策)
+        cache = Path(cache_dir) / f"{symbol}_{start}_{end}.csv".replace("^", "_")
+        if cache.exists():
+            return load_csv(str(cache))
 
     import yfinance as yf
 
@@ -69,7 +77,11 @@ def load_yahoo(symbol: str, start: str, end: str | None = None) -> pd.DataFrame:
             f"{symbol}: Yahoo の配当調整済み価格が異常なため、分割のみ反映した価格を使います"
             "(配当分のリターンは含まれません)", stacklevel=2)
         adj = raw
-    return _normalize(adj.drop(columns="Adj Close"))
+    df = _normalize(adj.drop(columns="Adj Close"))
+    if cache:
+        cache.parent.mkdir(parents=True, exist_ok=True)
+        df.to_csv(cache)
+    return df
 
 
 def generate_synthetic(

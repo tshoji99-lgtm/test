@@ -84,3 +84,21 @@ def test_validate_rejects_broken_prices():
     data = make_data([10, -1, 12], [11, 12, 13])
     with pytest.raises(ValueError, match="0以下"):
         validate(data)
+
+
+def test_start_end_uses_prior_history_without_trading_before_start():
+    data = generate_synthetic(n_days=300, seed=3)
+    start = data.index[100]
+    seen = []
+
+    class Spy(Strategy):
+        def on_bar(self, ctx):
+            seen.append(len(ctx.history()))
+
+    r = run_backtest(data, Spy(), start=start, end=data.index[199])
+    assert seen[0] == 101          # 開始時点で過去100本+当日が見えている
+    assert len(r.equity) == 100
+    assert r.equity.index[0] == start
+
+    bh = run_backtest(data, BuyAndHold(), start=start)
+    assert bh.trades["date"].min() > start  # 開始前には約定しない

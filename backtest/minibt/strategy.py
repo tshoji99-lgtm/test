@@ -7,8 +7,9 @@ import numpy as np
 class Context:
     """戦略に渡す情報。現在の足までのデータしか見えない(未来は見えない)。"""
 
-    def __init__(self, data, broker, i):
+    def __init__(self, data, broker, i, arrays=None):
         self._data = data
+        self._arrays = arrays if arrays is not None else {c: data[c].to_numpy() for c in data.columns}
         self.broker = broker
         self.i = i
 
@@ -18,11 +19,11 @@ class Context:
 
     def history(self, column: str = "Close") -> np.ndarray:
         """現在の足までの値(最新が末尾)。"""
-        return self._data[column].to_numpy()[: self.i + 1]
+        return self._arrays[column][: self.i + 1]
 
     @property
     def close(self) -> float:
-        return float(self._data["Close"].iat[self.i])
+        return float(self._arrays["Close"][self.i])
 
     @property
     def position(self) -> int:
@@ -47,8 +48,8 @@ class BuyAndHold(Strategy):
     name = "Buy & Hold"
 
     def on_bar(self, ctx):
-        if ctx.i == 0:
-            ctx.order_target_percent(1.0)
+        if ctx.position == 0 and not ctx.broker.fills and not ctx.broker.pending:
+            ctx.order_target_percent(1.0)  # 最初の足で一度だけ買う
 
 
 class SmaCross(Strategy):
