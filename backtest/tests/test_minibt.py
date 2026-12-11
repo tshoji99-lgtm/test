@@ -193,3 +193,22 @@ def test_constant_mix_keeps_weight():
     r = run_backtest(data, ConstantMix(0.5), cash=1_000_000, commission_rate=0, slippage=0)
     w = r.position * data["Close"] / r.equity
     assert w.iloc[30:].between(0.45, 0.55).all()
+
+
+def test_core_reversion_extremes_match_simple_strategies():
+    from minibt import CoreReversion, RsiReversion
+    data = generate_synthetic(n_days=400, seed=5)
+    kw = dict(cash=1_000_000, commission_rate=0, slippage=0)
+    pure = run_backtest(data, RsiReversion(2, 10, 50), **kw)
+    core0 = run_backtest(data, CoreReversion(0.0, 2, 10, 50), **kw)
+    assert core0.equity.iloc[-1] == pytest.approx(pure.equity.iloc[-1], rel=1e-9)
+    core1 = run_backtest(data, CoreReversion(1.0), **kw)
+    assert len(core1.trades) == 1  # 最初に買うだけ
+
+
+def test_core_reversion_keeps_core_between_trades():
+    from minibt import CoreReversion
+    data = generate_synthetic(n_days=500, seed=9)
+    r = run_backtest(data, CoreReversion(0.6), commission_rate=0, slippage=0)
+    w = (r.position * data["Close"] / r.equity).iloc[30:]
+    assert (w > 0.5).all() and (w < 1.01).all()

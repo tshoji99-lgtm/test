@@ -138,3 +138,38 @@ class ConstantMix(Strategy):
         current = ctx.position * ctx.close / eq if eq > 0 else 0.0
         if abs(current - self.weight) >= self.tolerance:
             ctx.order_target_percent(self.weight)
+
+
+class CoreReversion(Strategy):
+    """「普段は持ち続ける」+「下げたら買い増す」の組み合わせ。
+
+    資産の core(0〜1)を常に株で持つ(コア)。RSI が entry を下回ったら残りの現金も使って 100% にし、
+    RSI が exit を上回ったら core まで売り戻す。コア部分は月初にずれが tolerance 以上なら比率を戻す。
+    core=1 なら持ち続けるだけ、core=0 なら RsiReversion と同じ。"""
+
+    def __init__(self, core: float = 0.5, period: int = 2, entry: float = 10, exit: float = 50,
+                 tolerance: float = 0.05):
+        self.core, self.period, self.entry, self.exit, self.tolerance = core, int(period), entry, exit, tolerance
+        self.name = f"Core {core:.0%} + RSI({self.period})"
+        self._in = False
+        self._last_month = None
+
+    def on_bar(self, ctx):
+        closes = ctx.history("Close")
+        month = (ctx.date.year, ctx.date.month)
+        new_month, self._last_month = month != self._last_month, month
+        if len(closes) > self.period:
+            r = rsi(closes, self.period)
+            if not self._in and r < self.entry and self.core < 1:
+                self._in = True
+                ctx.order_target_percent(1.0)
+                return
+            if self._in and r > self.exit:
+                self._in = False
+                ctx.order_target_percent(self.core)
+                return
+        if not self._in and new_month and self.core > 0:
+            eq = ctx.broker.equity(ctx.close)
+            current = ctx.position * ctx.close / eq if eq > 0 else 0.0
+            if abs(current - self.core) >= self.tolerance or ctx.position == 0:
+                ctx.order_target_percent(self.core)
